@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code Auditor</title>
+<style>
+  :root {
+    --bg: #edf0f2; --surface: #ffffff; --ink: #16212c; --muted: #5b6877; --line: #d3d9df;
+    --accent: #1b5e9e; --accent-ink: #ffffff; --high: #b3261e; --mid: #a25a00; --low: #5b6877;
+    --band-low: #e3ece6; --band-mid: #f3e8d2; --band-high: #f3d9d6;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+    --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #10161c; --surface: #18212a; --ink: #e6ecf1; --muted: #98a6b4; --line: #2b3844;
+      --accent: #5aa2e6; --accent-ink: #08121c; --high: #ff7b72; --mid: #e0a458; --low: #98a6b4;
+      --band-low: #1d2f27; --band-mid: #36301f; --band-high: #3a2321; color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.5; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 28px; font-weight: 650; letter-spacing: -0.01em; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 0 0 12px; }
+  .lead { color: var(--muted); margin: 0 0 24px; max-width: 62ch; }
+  button, .btn { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line);
+    background: var(--surface); color: var(--ink); padding: 8px 14px; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button.primary:disabled { opacity: .45; cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  #drop { background: var(--surface); border: 2px dashed var(--line); border-radius: 10px; padding: 36px 24px;
+    text-align: center; transition: border-color .15s, background .15s; }
+  #drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+  #drop p { margin: 0 0 14px; }
+  #drop .hint { color: var(--muted); font-size: 13px; margin-top: 14px; margin-bottom: 0; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  #queue { margin: 16px 0 0; display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+  #queue.show { display: flex; }
+  #qinfo { font-family: var(--mono); font-size: 13px; }
+  #err { display: none; margin-top: 14px; padding: 10px 14px; border-left: 4px solid var(--high);
+    background: var(--surface); color: var(--high); border-radius: 4px; }
+  #err.show { display: block; }
+
+  #results { display: none; margin-top: 32px; }
+  #results.show { display: block; }
+  .bar { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .bar .meta { color: var(--muted); font-size: 14px; }
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 18px; flex-wrap: wrap; }
+  .tab { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 10px 16px; color: var(--muted); }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+  .tab .n { font-family: var(--mono); font-size: 12px; margin-left: 6px; color: var(--muted); }
+  section.pane { display: none; }
+  section.pane.show { display: block; }
+
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 14px; }
+  .verdict { font-size: 22px; font-weight: 650; margin: 0 0 2px; }
+  .score { font-family: var(--mono); color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+  .meter { position: relative; height: 14px; border-radius: 7px; overflow: hidden; display: flex; background: var(--band-low); }
+  .meter i { display: block; height: 100%; }
+  .meter .b1 { width: 30%; background: var(--band-low); }
+  .meter .b2 { width: 25%; background: var(--band-mid); }
+  .meter .b3 { width: 45%; background: var(--band-high); }
+  .meter .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: .9; }
+  .ticks { position: relative; height: 18px; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  .meter.sm { height: 8px; border-radius: 4px; margin: 6px 0 0; }
+  .note { color: var(--muted); font-size: 13px; margin: 12px 0 0; }
+
+  details.file { border-top: 1px solid var(--line); padding: 10px 0; }
+  details.file:first-of-type { border-top: 0; }
+  details.file summary { cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; list-style: none; }
+  details.file summary::-webkit-details-marker { display: none; }
+  details.file .fn { font-family: var(--mono); font-size: 13px; word-break: break-all; }
+  details.file .sc { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+  details.file .meterwrap { grid-column: 1 / -1; }
+  ul.sig { margin: 10px 0 2px; padding: 0; list-style: none; }
+  ul.sig li { display: grid; grid-template-columns: 44px 1fr; gap: 8px; padding: 3px 0; font-size: 14px; }
+  ul.sig .pts { font-family: var(--mono); text-align: right; }
+  ul.sig .pos { color: var(--high); } ul.sig .neg { color: var(--accent); }
+  ul.sig small { display: block; color: var(--muted); }
+
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .chip { border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+  .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .filters input[type="search"] { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--surface); color: var(--ink); min-width: 220px; margin-left: auto; }
+  .finding { display: grid; grid-template-columns: 6px 1fr; background: var(--surface); border: 1px solid var(--line);
+    border-radius: 6px; margin-bottom: 8px; overflow: hidden; }
+  .finding .sev { background: var(--low); }
+  .finding.alta .sev { background: var(--high); } .finding.media .sev { background: var(--mid); }
+  .finding .body { padding: 10px 14px; }
+  .finding .where { font-family: var(--mono); font-size: 13px; color: var(--muted); word-break: break-all; }
+  .finding .where b { color: var(--ink); font-weight: 600; }
+  .finding .msg { margin: 2px 0 0; }
+  .finding .rule { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .empty { padding: 28px; text-align: center; color: var(--muted); background: var(--surface); border: 1px dashed var(--line); border-radius: 10px; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent;
+    border-radius: 50%; vertical-align: -2px; margin-right: 8px; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+  @media (max-width: 600px) { .filters input[type="search"] { margin-left: 0; width: 100%; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Code Auditor</h1>
+  <p class="lead">Sube código Python y obtén tres respuestas: si parece generado con IA, qué errores tiene y qué malas prácticas contiene. El análisis se hace en tu computadora.</p>
+
+  <div id="drop">
+    <p><strong>Arrastra aquí archivos .py, una carpeta o un .zip</strong></p>
+    <div class="row">
+      <button type="button" id="pickFiles">Elegir archivos</button>
+      <button type="button" id="pickFolder">Elegir carpeta</button>
+    </div>
+    <p class="hint">Se ignoran carpetas como venv, .git y __pycache__.</p>
+    <input id="inFiles" type="file" accept=".py,.zip" multiple hidden>
+    <input id="inFolder" type="file" webkitdirectory hidden>
+  </div>
+
+  <div id="queue">
+    <span id="qinfo"></span>
+    <span class="row">
+      <button type="button" id="clear">Quitar todo</button>
+      <button type="button" id="run" class="primary">Analizar código</button>
+    </span>
+  </div>
+  <div id="err" role="alert"></div>
+
+  <div id="results">
+    <div class="bar">
+      <div class="meta" id="meta"></div>
+      <div class="row">
+        <button type="button" id="dlHtml">Descargar informe HTML</button>
+        <button type="button" id="dlJson">Descargar JSON</button>
+      </div>
+    </div>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="t-ai" aria-selected="true" data-pane="p-ai">Código con IA</button>
+      <button class="tab" role="tab" id="t-err" aria-selected="false" data-pane="p-err">Errores<span class="n" id="n-err"></span></button>
+      <button class="tab" role="tab" id="t-bp" aria-selected="false" data-pane="p-bp">Malas prácticas<span class="n" id="n-bp"></span></button>
+    </div>
+    <section class="pane show" id="p-ai"></section>
+    <section class="pane" id="p-err"></section>
+    <section class="pane" id="p-bp"></section>
+  </div>
+</main>
+
+<script>
+const IGNORED = new Set(["venv", ".venv", "env", "__pycache__", ".git", "node_modules", "build", "dist", ".idea"]);
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let queue = { files: [], zips: [] };
+let result = null;
+const filters = { err: { sev: "todas", q: "" }, bp: { sev: "todas", q: "" } };
+
+/* ---------- selección de archivos ---------- */
+const ignoredPath = p => p.split("/").slice(0, -1).some(d => IGNORED.has(d));
+
+function b64(buf) {
+  let s = ""; const bytes = new Uint8Array(buf);
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+async function addFiles(list) {
+  for (const f of list) {
+    const path = f._path || f.webkitRelativePath || f.name;
+    if (ignoredPath(path)) continue;
+    if (/\.py$/i.test(f.name)) {
+      queue.files = queue.files.filter(x => x.path !== path);
+      queue.files.push({ path, content: await f.text() });
+    } else if (/\.zip$/i.test(f.name)) {
+      queue.zips.push({ name: f.name, b64: b64(await f.arrayBuffer()) });
+    }
+  }
+  showQueue();
+}
+
+async function walk(entry, path = "") {
+  if (entry.isFile) return new Promise(res => entry.file(f => { f._path = path + entry.name; res([f]); }));
+  if (IGNORED.has(entry.name)) return [];
+  const reader = entry.createReader(); let all = [];
+  for (;;) {
+    const batch = await new Promise(r => reader.readEntries(r));
+    if (!batch.length) break;
+    all = all.concat(batch);
+  }
+  const out = [];
+  for (const e of all) out.push(...await walk(e, path + entry.name + "/"));
+  return out;
+}
+
+function showQueue() {
+  const n = queue.files.length, z = queue.zips.length;
+  $("queue").classList.toggle("show", n + z > 0);
+  $("qinfo").textContent = `${n} archivo(s) .py` + (z ? ` + ${z} zip` : "") + " listos";
+  $("run").disabled = n + z === 0;
+}
+
+$("pickFiles").onclick = () => $("inFiles").click();
+$("pickFolder").onclick = () => $("inFolder").click();
+$("inFiles").onchange = e => { addFiles([...e.target.files]); e.target.value = ""; };
+$("inFolder").onchange = e => { addFiles([...e.target.files]); e.target.value = ""; };
+$("clear").onclick = () => { queue = { files: [], zips: [] }; showQueue(); setError(""); };
+
+const drop = $("drop");
+["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", async e => {
+  const items = [...(e.dataTransfer.items || [])];
+  const entries = items.map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (entries.length) {
+    const lists = await Promise.all(entries.map(en => walk(en)));
+    addFiles(lists.flat());
+  } else addFiles([...e.dataTransfer.files]);
+});
+
+function setError(msg) { $("err").textContent = msg; $("err").classList.toggle("show", !!msg); }
+
+/* ---------- análisis ---------- */
+$("run").onclick = async () => {
+  setError("");
+  const btn = $("run"); btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Analizando…';
+  try {
+    const res = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(queue) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "No se pudo analizar el código.");
+    result = data; render();
+  } catch (e) {
+    setError(e.message || "No se pudo conectar con el servidor. ¿Sigue abierto python app.py?");
+  } finally {
+    btn.disabled = false; btn.textContent = "Analizar código";
+  }
+};
+
+/* ---------- informe ---------- */
+function band(score) { return score >= 55 ? "alta" : score >= 30 ? "mixto" : "baja"; }
+function meter(score, small) {
+  return `<div class="meter${small ? " sm" : ""}" role="img" aria-label="Puntaje ${score} de 100">
+    <i class="b1"></i><i class="b2"></i><i class="b3"></i><span class="fill" style="width:${score}%"></span></div>`;
+}
+
+function renderAI() {
+  const r = result;
+  let h = `<div class="panel"><p class="verdict">${esc(r.ai_verdict)}</p>
+    <p class="score">Puntaje del proyecto: ${r.ai_score} / 100</p>${meter(r.ai_score)}
+    <div class="ticks"><span style="left:15%">probablemente humano</span><span style="left:42.5%">posible</span><span style="left:77.5%">alta probabilidad de IA</span></div>
+    <p class="note">Es una estimación basada en señales de estilo, no una prueba concluyente. Revisa las señales de cada archivo.</p></div>
+    <div class="panel"><h2>Detalle por archivo</h2>`;
+  const files = Object.entries(r.ai_files).sort((a, b) => b[1].score - a[1].score);
+  for (const [name, d] of files) {
+    const sig = d.signals.map(([n, p, ev]) =>
+      `<li><span class="pts ${p > 0 ? "pos" : "neg"}">${p > 0 ? "+" : ""}${p}</span><span>${esc(n)}<small>${esc(ev)}</small></span></li>`).join("");
+    h += `<details class="file"><summary><span class="fn">${esc(name)}</span><span class="sc">${d.score}/100 · ${band(d.score)}</span>
+      <span class="meterwrap">${meter(d.score, true)}</span></summary>
+      ${sig ? `<ul class="sig">${sig}</ul>` : `<p class="note">Sin señales relevantes.</p>`}</details>`;
+  }
+  $("p-ai").innerHTML = h + "</div>";
+}
+
+function renderFindings(cat, paneId, key) {
+  const all = result.findings.filter(f => f.category === cat);
+  const f = filters[key];
+  const count = s => all.filter(x => x.severity === s).length;
+  const chips = [["todas", all.length], ["alta", count("alta")], ["media", count("media")], ["baja", count("baja")]]
+    .map(([s, n]) => `<button type="button" class="chip" data-key="${key}" data-sev="${s}" aria-pressed="${f.sev === s}">${s} (${n})</button>`).join("");
+  const shown = all.filter(x => (f.sev === "todas" || x.severity === f.sev) &&
+    (!f.q || (x.file + " " + x.rule + " " + x.message).toLowerCase().includes(f.q.toLowerCase())));
+  const rows = shown.map(x => `<div class="finding ${x.severity}"><div class="sev"></div><div class="body">
+      <div class="where"><b>${esc(x.file)}</b>:${x.line} · ${esc(x.severity)}</div>
+      <p class="msg">${esc(x.message)}</p><div class="rule">${esc(x.rule)}</div></div></div>`).join("");
+  $(paneId).innerHTML = `<div class="filters">${chips}
+      <input type="search" data-key="${key}" placeholder="Filtrar por archivo o regla" value="${esc(f.q)}" aria-label="Filtrar hallazgos"></div>` +
+    (rows || `<div class="empty">${all.length ? "Ningún hallazgo coincide con el filtro." : "No se encontraron hallazgos en esta categoría."}</div>`);
+  const input = $(paneId).querySelector("input");
+  if (document.activeElement && document.activeElement.dataset && document.activeElement.dataset.key === key) { input.focus(); input.setSelectionRange(f.q.length, f.q.length); }
+}
+
+function render() {
+  const r = result;
+  $("meta").textContent = `${r.files} archivo(s) · ${r.lines} líneas analizadas`;
+  $("n-err").textContent = r.findings.filter(f => f.category === "ERROR").length;
+  $("n-bp").textContent = r.findings.filter(f => f.category === "MALA_PRACTICA").length;
+  renderAI(); renderFindings("ERROR", "p-err", "err"); renderFindings("MALA_PRACTICA", "p-bp", "bp");
+  $("results").classList.add("show");
+  $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+document.addEventListener("click", e => {
+  const chip = e.target.closest(".chip");
+  if (chip) { filters[chip.dataset.key].sev = chip.dataset.sev;
+    chip.dataset.key === "err" ? renderFindings("ERROR", "p-err", "err") : renderFindings("MALA_PRACTICA", "p-bp", "bp"); }
+  const tab = e.target.closest(".tab");
+  if (tab) {
+    document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t === tab));
+    document.querySelectorAll(".pane").forEach(p => p.classList.toggle("show", p.id === tab.dataset.pane));
+  }
+});
+document.addEventListener("input", e => {
+  if (e.target.matches('input[type="search"]')) {
+    const k = e.target.dataset.key; filters[k].q = e.target.value;
+    k === "err" ? renderFindings("ERROR", "p-err", "err") : renderFindings("MALA_PRACTICA", "p-bp", "bp");
+  }
+});
+
+/* ---------- descargas ---------- */
+function download(name, text, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click(); URL.revokeObjectURL(a.href);
+}
+$("dlHtml").onclick = () => result && download("informe-auditoria.html", result.html, "text/html");
+$("dlJson").onclick = () => { if (!result) return; const { html, ...rest } = result; download("informe-auditoria.json", JSON.stringify(rest, null, 2), "application/json"); };
+showQueue();
+</script>
+</body>
+</html>
