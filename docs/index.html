@@ -122,6 +122,12 @@
   .theory th, .theory td { border: 1px solid var(--line); padding: 10px 12px; text-align: left; vertical-align: top; }
   .theory th { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
   @media (max-width: 700px) { .cmp { grid-template-columns: 1fr; } .theory td, .theory th { display: block; } }
+
+  .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px 28px;
+    margin: 0 0 28px; padding: 16px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .meta-grid .k { display: block; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+  .meta-grid .v { display: block; font-size: 15px; line-height: 1.35; }
+  .meta-grid .v.strong { font-weight: 650; }
 </style>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 </head>
@@ -129,6 +135,13 @@
 <main>
   <h1>Code Auditor: ¿lo escribió una persona o una IA?</h1>
   <p class="lead">Sube código Python y obtén tres respuestas: si parece generado con IA, qué errores tiene y qué malas prácticas contiene. El análisis ocurre en tu navegador; el código no se envía a ningún servidor. <a href="#teoria">Ir a la teoría</a></p>
+
+  <div class="meta-grid">
+    <div><span class="k">Autor</span><span class="v strong">Vargas Zarzosa Manuel Adolfo</span></div>
+    <div><span class="k">Curso</span><span class="v">SI806U Desarrollo Adaptativo e Integración de Software</span></div>
+    <div><span class="k">Docente</span><span class="v">Carlos Alberto Janjachi Toribio</span></div>
+    <div><span class="k">Institución / Fecha</span><span class="v">Universidad Nacional de Ingeniería (UNI) · Noviembre 2026</span></div>
+  </div>
 
   <div id="drop">
     <p><strong>Arrastra aquí archivos .py, una carpeta o un .zip</strong></p>
